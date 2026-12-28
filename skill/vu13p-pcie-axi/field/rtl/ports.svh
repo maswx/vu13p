@@ -1,0 +1,18 @@
+// All signals are synchronous to clk (250 MHz). One H2C and one C2H channel.
+input wire clk, resetn, link_up, msi_enable, irq_ack,
+output wire irq_req,
+input wire [511:0] h2c_data,
+input wire [63:0] h2c_keep,
+input wire h2c_last, h2c_valid,
+output wire h2c_ready,
+output wire [511:0] c2h_data,
+output wire [63:0] c2h_keep,
+output wire c2h_last, c2h_valid,
+input wire c2h_ready,
+input wire [31:0] awaddr, wdata, araddr,
+input wire [2:0] awprot, arprot,
+input wire [3:0] wstrb,
+input wire awvalid, wvalid, bready, arvalid, rready,
+output wire awready, wready, bvalid, arready, rvalid,
+output wire [31:0] rdata,
+output wire [1:0] bresp, rresp

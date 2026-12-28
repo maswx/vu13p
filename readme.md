@@ -2,8 +2,37 @@
 ### 国产vu13p 资料
 
 * 有任何问题，请在[issue](https://github.com/maswx/vu13p/issues)中编写，记录。
-* 有引用第三方仓库, 请使用命令` git clone --recurse-submodules https://github.com/maswx/vu13p.git ` 拉取全部仓库
+* 只使用下方 PCIe 技能时无需初始化子模块。其他工程按各自说明获取依赖。
 
+### [VU13P PCIe Stage 2 快速开发](./skill/vu13p-pcie-axi/SKILL.md)
+
+在 XCVU13P 上开发 PCIe 应用时，可以复用已布线的静态区，只编译自己的 `user_top`。接口为 250 MHz、512 位 XDMA 双向流、32 位 AXI-Lite 和用户中断 IRQ0。随包提供 LOOP 回环、XOR1 异或和 ADD1 教程。XOR1 已通过实板寄存器、轮询 DMA、中断模式 DMA 和 10,201 次用户 MSI 验收。
+
+#### 从 XOR1 示例开始
+
+在 Linux 上用 Python 3.6+ 标准库即可校验和初始化，全程不访问板卡。已有仓库时，进入仓库根目录，从 `SKILL=` 一行开始。以下命令在仓库旁新建 `vu13p-lab`，请选用尚不存在的目录。
+
+```bash
+git clone --depth 1 https://github.com/maswx/vu13p.git
+cd vu13p
+SKILL="$PWD/skill/vu13p-pcie-axi"
+python3 "$SKILL/lab.py" verify &&
+python3 "$SKILL/lab.py" init ../vu13p-lab
+```
+
+看到 `Ready` 后，进入 `../vu13p-lab`，运行 `python3 lab.py guide` 查看各阶段。编辑 `myip/rtl/user_top.sv` 和 `myip/tb.sv`，用 `python3 lab.py sim` 仿真（XSim 或 VCS），用 `python3 lab.py build xor_v1` 实现（Vivado 2025.2）。详见[开发指南](./skill/vu13p-pcie-axi/field/README.md)。上板前按[发布基线和实板记录](./skill/vu13p-pcie-axi/field/validation.md)核对已部署的 Stage 1。同型号板卡可能使用不同的启动镜像。
+
+#### 可选安装到 Codex
+
+在仓库根目录创建链接，技能会随仓库更新。若已有同名技能，先核对其路径。也可以单独复制整个 `skill/vu13p-pcie-axi` 目录，保留其中的 `assets/field-kit.zip`。
+
+```bash
+SKILLS_DIR="${CODEX_HOME:-$HOME/.codex}/skills"
+mkdir -p "$SKILLS_DIR"
+ln -sT "$PWD/skill/vu13p-pcie-axi" "$SKILLS_DIR/vu13p-pcie-axi"
+```
+
+在新会话中可直接说「用 `$vu13p-pcie-axi` 在新工作区把 XOR1 改为每个 32 位字独立加一，更新测试台和主机模型，完成仿真和实现，先不上板」。
 
 ### 如何使用
 

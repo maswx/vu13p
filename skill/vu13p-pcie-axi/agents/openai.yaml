@@ -1,0 +1,4 @@
+interface:
+  display_name: "VU13P PCIe Stage 2 开发"
+  short_description: "复用 VU13P 静态区开发用户逻辑，仿真与签核 Stage 2，调试 XDMA 和 MSI"
+  default_prompt: "使用 $vu13p-pcie-axi，在新工作区将 XOR1 改为逐字加一，同步修改测试台和主机模型，完成仿真与 Stage 2 签核，先不上板。"

@@ -1,0 +1,106 @@
+--- a/myip/rtl/user_top.sv
++++ b/myip/rtl/user_top.sv
+@@ -1,6 +1,6 @@
+ `timescale 1ns/1ps
+-// Editable Stage 2. Default XOR1, or define LOOPBACK for the reference LOOP.
+-// Keep the mask stable from the first input handshake through the packet.
++// Editable Stage 2. Default ADD1, or define LOOPBACK for the reference LOOP.
++// Each little-endian word wraps independently, including the valid bytes of short tails.
+ module user_top (
+     `include "ports.svh"
+ );
+@@ -10,9 +10,12 @@
+     wire [511:0] transformed = h2c_data;
+     wire [31:0] preview = operand;
+ `else
+-    localparam [31:0] MODULE_ID = 32'h584f5231; // XOR1
+-    wire [511:0] transformed = h2c_data ^ {16{operand}};
+-    wire [31:0] preview = ~operand;
++    localparam [31:0] MODULE_ID = 32'h41444431; // ADD1
++    wire [511:0] transformed;
++    for (genvar lane=0; lane<16; lane++) begin : add_lane
++        assign transformed[lane*32+:32] = h2c_data[lane*32+:32] + 32'd1;
++    end
++    wire [31:0] preview = operand + 32'd1;
+ `endif
+
+     // One output register and one skid entry. Neither READY nor payload
+--- a/myip/tb.sv
++++ b/myip/tb.sv
+@@ -97,11 +97,15 @@
+
+     function automatic [511:0] golden(input int beat);
+         reg [511:0] vector;
++        reg [8:0] acc;
+         vector=sample(beat);
++        acc=0;
+ `ifndef LOOPBACK
+         // Software-style byte order. Replace this with the user's own model.
+-        for (int b=0;b<64;b++)
+-            vector[8*b+:8]=vector[8*b+:8]^MASK[(b%4)*8+:8];
++        for (int b=0;b<64;b++) begin
++            acc = {1'b0,vector[8*b+:8]} + (b%4==0 ? 9'd1 : {8'd0,acc[8]});
++            vector[8*b+:8]=acc[7:0];
++        end
+ `endif
+         golden=vector;
+     endfunction
+@@ -182,7 +186,8 @@
+ `ifdef LOOPBACK
+         rd(20,MASK); rd(24,32'h4c4f4f50);
+ `else
+-        rd(20,32'hfedd_fcbb); rd(24,32'h584f5231);
++        rd(20,32'h0122_0345); rd(24,32'h41444431);
++        wr(16,-1,2); rd(20,0); wr(16,MASK,2);
+ `endif
+         burst(256,0); rd(28,1);
+         burst(192,1); rd(28,65);
+--- a/field/host/check.py
++++ b/field/host/check.py
+@@ -1,5 +1,5 @@
+ #!/usr/bin/env python3
+-"""Exercise only the VU13P LOOP and XOR1 sample images, after Design Switch."""
++"""Exercise only the VU13P LOOP, ADD1 and XOR1 sample images, after Design Switch."""
+ import argparse
+ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+ from contextlib import ExitStack
+@@ -21,10 +21,17 @@
+
+ require = status.require
+ MASK = 0x01220344
+-IMAGES = {'loop': 0x4c4f4f50, 'xor': 0x584f5231}
+-
+-
+-def expected_stream(data, mask):
++IMAGES = {'loop': 0x4c4f4f50, 'xor': 0x584f5231, 'add1': 0x41444431}
++
++
++def expected_stream(data, mask, image='xor'):
++    if image == 'add1':
++        result = bytearray()
++        for offset in range(0, len(data), 4):
++            part = data[offset:offset+4]
++            value = (int.from_bytes(part, 'little') + 1) % (1 << (len(part)*8))
++            result.extend(value.to_bytes(len(part), 'little'))
++        return bytes(result)
+     key = struct.pack('<I', mask)
+     return bytes(b ^ key[i % 4] for i, b in enumerate(data))
+
+@@ -84,6 +91,8 @@
+         for value in (0, 1, 0xffffffff, 0xdecafbad):
+             wr(user, 16, value)
+             preview = value ^ 0xffffffff if image == 'xor' else value
++            if image == 'add1':
++                preview = (value + 1) & 0xffffffff
+             require(rd(user, 16) == value and rd(user, 20) == preview, 'AXI-Lite mismatch')
+     finally:
+         wr(user, 16, original)
+@@ -107,7 +116,7 @@
+                 ThreadPoolExecutor(max_workers=1) as pool:
+             for _ in range(count):
+                 tx[:] = os.urandom(size)
+-                expected = expected_stream(tx[:], mask)
++                expected = expected_stream(tx[:], mask, image)
+                 before = rd(user, 28)
+                 reply = pool.submit(stream.readinto, rx)
+                 require(os.write(writer, tx) == size, 'short H2C')

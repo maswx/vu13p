@@ -1,0 +1,3 @@
+assets/field-kit.zip binary
+field/rtl/*.svh text eol=lf
+field/examples/*.sv text eol=lf
