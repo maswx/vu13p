@@ -1,0 +1,58 @@
+--- a/myip/rtl/kernel.sv
++++ b/myip/rtl/kernel.sv
+@@ -8,7 +8,10 @@
+ );
+     wire [159:0] samples = {beat, history};
+     genvar i;
+-`ifdef THRESHOLD
++`ifdef INVERT
++    assign app_id = 32'h494e5638; // INV8
++    assign processed = ~beat;
++`elsif THRESHOLD
+     assign app_id = 32'h42494e38; // BIN8
+     for (i=0; i<16; i=i+1) begin : pixel
+         assign processed[8*i+:8] = beat[8*i+:8] >= param0[7:0] ? 8'hff : 8'h00;
+--- a/myip/tb.sv
++++ b/myip/tb.sv
+@@ -148,7 +148,9 @@
+         for(i=0;i<n*8;i=i+1) begin
+             x=$signed(16'((i*17117) ^ (i<<4) ^ 'h8000));
+             tx[i/8][16*(i%8)+:16]=x;
+-`ifdef THRESHOLD
++`ifdef INVERT
++            y=65535-(x&65535);
++`elsif THRESHOLD
+             y=((x&255)>=97 ? 255:0) + ((x&65280)>=97*256 ? 65280:0);
+ `elsif DIFFERENCE
+             y=(x-p)>>>1;
+@@ -182,7 +184,9 @@
+         wr(8,1,1); ddr_ready=1;
+         wr('hff004,1); check('hff004,'h39); check(0,0,1);
+         wr('hff004,0); repeat(6) @(negedge clk); check('hff004,'h3e);
+-`ifdef THRESHOLD
++`ifdef INVERT
++        check(0,'h494e5638);
++`elsif THRESHOLD
+         check(0,'h42494e38);
+ `elsif DIFFERENCE
+         check(0,'h44494631);
+--- a/ddr/host.py
++++ b/ddr/host.py
+@@ -13,7 +13,7 @@
+ from . import kit
+ from .kit import require
+
+-IDS = dict(fir=0x46495233, difference=0x44494631, magnitude=0x41425331, threshold=0x42494e38)
++IDS = dict(invert=0x494e5638, fir=0x46495233, difference=0x44494631, magnitude=0x41425331, threshold=0x42494e38)
+ SHELL = 0xff000
+ ISOLATE = SHELL + 4
+
+@@ -26,6 +26,8 @@
+
+
+ def reference(name, data, threshold):
++    if name == 'invert':
++        return bytes(255-pixel for pixel in data)
+     if name == 'threshold':
+         return data.translate(bytes(0 if x < threshold else 255 for x in range(256)))
+     result = bytearray(len(data))

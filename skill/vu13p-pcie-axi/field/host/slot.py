@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Explicit, targeted PCIe removal and parent-bus rescan for volatile JTAG reconfiguration."""
+"""Targeted PCIe removal and parent-bus rescan during SRAM or Flash deployment."""
 import argparse
 import json
 from pathlib import Path
@@ -66,7 +66,7 @@ def action(command, pci, snapshot):
         time.sleep(0.1)
     require(pci.exists() and pci.resolve().parent == parent, 'BDF changed or missing, inspect PCI enumeration')
     status.inspect(pci)
-    print('Rescanned {}. Verify the deployment tag and waiting state before MCAP.'.format(bus.name))
+    print('Rescanned {}. Verify the deployment tag and configuration mode before using the card.'.format(bus.name))
 
 
 if __name__ == '__main__':

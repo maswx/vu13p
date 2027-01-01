@@ -1,4 +1,4 @@
 interface:
-  display_name: "VU13P PCIe Stage 2 开发"
-  short_description: "复用 VU13P 静态区开发用户逻辑，仿真与签核 Stage 2，调试 XDMA 和 MSI"
-  default_prompt: "使用 $vu13p-pcie-axi，在新工作区将 XOR1 改为逐字加一，同步修改测试台和主机模型，完成仿真与 Stage 2 签核，先不上板。"
+  display_name: "VU13P DDR0 帧加速"
+  short_description: "复用 XDMA、DDR0 和双入口 AXI 互连，在 ADI DMAC 之间开发 Stage 2 算法"
+  default_prompt: "用 $vu13p-pcie-axi 新建工作区，运行 FIR 及另外三个 ADI DMAC 示例仿真，核对帧中断、DDR0 回写与参考模型，先不上板。"

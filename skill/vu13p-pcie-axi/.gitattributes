@@ -1,3 +1,9 @@
-assets/field-kit.zip binary
+assets/*.zip binary
 field/rtl/*.svh text eol=lf
 field/examples/*.sv text eol=lf
+ddr/rtl/* text eol=lf
+ddr/examples/* text eol=lf
+ddr/adi/* -text
+# Keep upstream notices and the original board pin table byte-for-byte.
+ddr/adi/LICENSE* whitespace=-blank-at-eol
+ddr/xdc/ddr4_c0.xdc -text whitespace=-blank-at-eol

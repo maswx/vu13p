@@ -85,14 +85,17 @@ def inspect(pci, expect=None, tag=None):
     require(not chip or chip & 0x0fffffff == IDCODE, 'wrong FPGA IDCODE')
     require(not status & 0x0100f101 and ctrl in (0, 0x1000),
             'MCAP error, FIFO, busy or unknown control, stop and inspect')
-    if ctrl:
-        print('Application selected. Do not resend tandem2.')
-    else:
-        print('Treat the application as isolated. Do not access BARs or bind XDMA.')
-    if tag is None:
-        print('Kit not checked. Use lab.py status --expect waiting or running with the correct kit.')
-    else:
+    if tag is not None:
         require(version == tag, 'wrong Stage 1 tag, expected {:08X}'.format(tag))
+    if expect == 'ddr':
+        print('DFX over PCIe. Use BAR0 shell status to check isolation.')
+    elif expect in ('waiting', 'running') or version == 0x5673ee6a:
+        if ctrl:
+            print('Tandem application selected. Do not resend tandem2.')
+        else:
+            print('Tandem application isolated. Do not access BARs or bind XDMA.')
+    if tag is None:
+        print('Kit not checked. Match the deployment record and verify the platform before using BARs.')
     if expect:
         require(tag is not None and tag >> 24 == 0x56, 'a verified base tag is required')
         require(msi & 0xffff == 0x7005 and not msi & 0xe0000, 'unexpected MSI capability at 0x48')
@@ -100,6 +103,8 @@ def inspect(pci, expect=None, tag=None):
         if expect == 'waiting':
             require(ctrl == 0 and status == 0 and not driver and not command & 4,
                     'need clean Stage 1, no driver and no bus mastering')
+        elif expect == 'ddr':
+            require(tag != 0x5673ee6a and driver in (None, 'xdma', 'vuxdma'), 'unexpected DDR0 platform or driver')
         elif expect == 'running':
             require(ctrl == 0x1000 and driver in (None, 'xdma'), 'expected active Stage 2 and no conflicting driver')
         else:

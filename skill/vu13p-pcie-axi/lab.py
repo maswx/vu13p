@@ -159,6 +159,13 @@ def main():
 
 if __name__ == '__main__':
     try:
-        main()
+        if (ROOT / 'ddr').is_dir() and '--stream' not in sys.argv:
+            from ddr.cli import main as ddr_main
+            ddr_main()
+        else:
+            if '--stream' in sys.argv:
+                kit.require(INSTALLED or not (ROOT/'ddr').is_dir(), 'create a separate --stream lab for Tandem')
+                sys.argv.remove('--stream')
+            main()
     except (ValueError, KeyError, OSError, zipfile.BadZipFile) as error:
         sys.exit('STOP: ' + str(error))

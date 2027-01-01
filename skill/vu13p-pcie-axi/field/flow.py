@@ -35,7 +35,7 @@ def inputs(rtl, define):
             'use one macro name or NAME=value')
     files = sorted(p for p in rtl.iterdir() if p.suffix in ('.v', '.sv') and not p.name.startswith('.'))
     require(files and all(p.is_file() for p in files), 'need .sv or .v in ' + str(rtl))
-    require(not (rtl / 'ports.svh').exists(), 'use the fixed field/rtl/ports.svh, remove the local shadow copy')
+    require(not (rtl / 'ports.svh').exists(), 'use the fixed platform ports.svh, remove the local shadow copy')
     return [str(p) for p in files]
 
 
@@ -44,24 +44,32 @@ def source_hashes(rtl):
             if not p.name.startswith('.') and p.suffix in ('.sv', '.v', '.svh', '.vh')}
 
 
-def simulate(out, name, rtl, tb, define, sim):
+def simulate(out, name, rtl, tb, define, sim, platform=SRC, library=None):
     kit.name_check(name)
     files = inputs(rtl, define)
     require(tb.is_file() and str(tb) not in files, 'put a separate tb.sv outside RTL')
+    dirs = [platform/'rtl']
+    if library:
+        dirs.append(library)
+        files = [str(p) for p in sorted(library.glob('*.v'))] + files
+    dirs.append(rtl)
     files.append(str(tb))
     out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=name+'-', dir=str(out)))
     if sim == 'auto':
         sim = 'xsim' if all(shutil.which(n) for n in ('xvlog', 'xelab', 'xsim')) else 'vcs'
-    print('SIM={} top=tb define={} files={}'.format(sim, define or '-', files))
+    print('SIM={} top=tb name={} define={} files={}'.format(sim, name, define or '-', len(files)))
+    (work/'sources.list').write_text(''.join(f+'\n' for f in files))
     if sim == 'vcs':
-        cmd = [tool('vcs'), '-full64', '-sverilog', '+incdir+'+str(SRC/'rtl'), '+incdir+'+str(rtl)]
+        cmd = [tool('vcs'), '-full64', '-sverilog'] + ['+incdir+'+str(p) for p in dirs]
         if define:
             cmd.append('+define+'+define)
         run(work, cmd + files + ['-top', 'tb', '-o', 'simv'], 'compile.log')
         run(work, ['./simv', '-no_save'], 'sim.log')
     else:
-        cmd = [tool('xvlog'), '-sv', '-i', str(SRC/'rtl'), '-i', str(rtl)]
+        cmd = [tool('xvlog'), '-sv']
+        for folder in dirs:
+            cmd.extend(['-i', str(folder)])
         if define:
             cmd.extend(['-d', define])
         run(work, cmd + files, 'compile.log')
@@ -114,8 +122,8 @@ def build(out, name, rtl, define, new_base=False):
     kit.finish(out, name, tag, sources, define)
 
 
-def guide(topic):
-    text = (SRC / 'README.md').read_text(encoding='utf-8')
+def guide(topic, platform=SRC):
+    text = (platform / 'README.md').read_text(encoding='utf-8')
     sections = {}
     for piece in text.split('\n## ')[1:]:
         title, _, body = piece.partition('\n')
@@ -127,14 +135,14 @@ def guide(topic):
     return '## {}\n{}'.format(*sections[topic]).rstrip()
 
 
-def report(work):
+def report(work, platform=SRC):
     """Bound output, preserving report locations. Summary is not a deployment gate."""
     require(work.is_dir(), 'no build directory ' + str(work))
     print('Vivado evidence in ' + str(work))
     found = False
     reports = ('user.log', 'impl.log', 'timing.rpt', 'route.rpt', 'drc.rpt')
     if (work/'signoff.json').is_file() and not any((work/f).exists() for f in reports):
-        print('Packaged signoff summary only. See field/validation.md for the release checks.')
+        print('Packaged signoff summary only. See '+str(platform/'validation.md'))
         print((work/'signoff.json').read_text()[:1500])
         return
     for name in reports:

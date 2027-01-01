@@ -1,0 +1,37 @@
+VU13P DDR0  |  Stage 1 启动包
+
+目标器件       {part}
+MCAP tag       {tag}
+启动 bit       fir/stage1.bit
+bit SHA-256    {bit}
+清单 SHA-256   {base}
+
+启动镜像包含 XDMA、双入口 AXI SmartConnect、4 GiB DDR0 和 FIR 首个用户分区。
+使用完整 DFX 镜像，从单颗 MT25QU02G 的地址 0 以 SPIx4 启动。
+请先用受信发行记录核对压缩包和清单摘要。不能与旧版 Tandem 镜像混用。
+
+在只放有 stage1.zip 的目录执行下列命令，解包并离线校验。
+需要 Linux、unzip、sha256sum 以及 Python 3.6 或更高版本。
+
+    BASE={base}
+    mkdir boot-lab &&
+    mkdir -p boot-lab/build/ddr &&
+    unzip stage1.zip -d boot-lab/build/ddr &&
+    cd boot-lab &&
+    (cd build/ddr && sha256sum -c stage1.sha256) &&
+    unzip build/ddr/sources.zip &&
+    python3 -B lab.py verify --stage1-only --base-sha256 "$BASE"
+
+预期出现 PASS DDR0 startup tag={tag}。以上操作不会访问硬件。
+接下来在 boot-lab 中查看对应指南。
+
+    python3 lab.py guide stage1
+    python3 lab.py guide drivers
+    python3 lab.py guide run
+
+部署会使 PCIe 端点下线。部署脚本默认备份并写入 Flash，显式附加 sram 才是临时加载。
+确认独占板卡、备份位置、启动布局、BDF 和 JTAG 序列号。已有匹配平台时跳过部署。
+运行内置 FIR 不需要 DCP，请按指南提供 --base-sha256。初次断电上电须检查主机枚举。
+
+开发新算法需要同版完整技能及配套 DCP。在完整工作区执行 python3 lab.py guide quickstart。
+源码与生成脚本在 sources.zip 中，依赖说明和许可见解包后的 ddr/adi.md。

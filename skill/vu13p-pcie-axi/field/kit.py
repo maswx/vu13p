@@ -78,7 +78,7 @@ def read(path):
     return json.loads(path.read_text(encoding='utf-8'))
 
 
-def bit_header(path, stage):
+def bit_header(path, stage, tandem=True):
     """Check the Xilinx .bit envelope, including length and PARTIAL/TANDEM distinction."""
     with path.open('rb') as f:
         require(f.read(13) == bytes.fromhex('0009 0ff0 0ff0 0ff0 0ff0 00 0001'), 'not a .bit: ' + str(path))
@@ -91,8 +91,9 @@ def bit_header(path, stage):
         require(size and size % 4 == 0 and f.tell()+size == path.stat().st_size, 'truncated or malformed .bit')
     meta = fields[0].split(';')
     require(meta[0] == 'vu13p_top' and fields[1].lower() == PART.lower()
-            and 'Version='+VERSION in meta and 'TANDEM=TRUE' in meta
+            and 'Version='+VERSION in meta and ('TANDEM=TRUE' in meta) == tandem
             and ('PARTIAL=TRUE' in meta) == (stage == 2), 'wrong part, stage or design: ' + str(path))
+    return size
 
 
 def checkpoint(path):
@@ -104,10 +105,10 @@ def checkpoint(path):
                 and '<PRODUCT Name="Vivado v{} '.format(VERSION) in header, 'wrong DCP: ' + str(path))
 
 
-def check_record(path, name, tag):
+def check_record(path, name, tag, reference='loop'):
     record = read(path)
     require(record['name'] == name and record['mcap_tag'] == tag and record['routed_nets'] > 0
-            and (name == 'loop' or record['pr_verify'] is True)
+            and (name == reference or record['pr_verify'] is True)
             and all(math.isfinite(record[k]) and record[k] >= 0 for k in ('setup_ns', 'hold_ns')),
             'incompatible implementation record: ' + str(path))
 

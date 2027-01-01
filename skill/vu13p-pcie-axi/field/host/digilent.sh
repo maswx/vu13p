@@ -9,9 +9,21 @@ action=${1:?use probe USB_SERIAL or sram USB_SERIAL BDF BASE_SHA256}
 serial=${2:?supply the FT2232 USB serial without the Vivado channel suffix}
 [[ $serial =~ ^[A-Za-z0-9_-]+$ && $EUID != 0 ]]
 bit=
+script="$root/field/tcl/jtag.tcl"
+extra=()
 case "$action" in
     probe) [[ $# == 2 ]] ;;
+    ddr-flash|ddr-sram)
+        [[ $# == 4 && $3 =~ ^0000:[0-9a-f]{2}:[01][0-9a-f]\.0$ && $4 =~ ^[0-9a-f]{64}$ ]]
+        test -d myip
+        test ! -e "/sys/bus/pci/devices/$3"
+        python3 -B lab.py verify --stage1-only --base-sha256 "$4"
+        bit="$root/build/ddr/fir/stage1.bit"
+        script="$root/ddr/tcl/deploy.tcl"
+        extra=("$3" "$4")
+        ;;
     sram)
+        test ! -d ddr || { echo "Use ddr/deploy.sh in a DDR0 workspace" >&2; exit 1; }
         [[ $# == 4 && $3 =~ ^0000:[0-9a-f]{2}:[01][0-9a-f]\.0$ && $4 =~ ^[0-9a-f]{64}$ ]]
         test -d myip
         if [[ -e /sys/bus/pci/devices/$3 ]]; then
@@ -21,7 +33,7 @@ case "$action" in
         python3 -B lab.py verify --base-sha256 "$4"
         bit="$root/build/field/loop/vu13p_tandem1.bit"
         ;;
-    *) echo "Expected probe or sram" >&2; exit 2 ;;
+    *) echo "Expected probe, sram, ddr-flash or ddr-sram" >&2; exit 2 ;;
 esac
 for utility in getfacl setfacl fuser ss setsid hw_server vivado; do
     command -v "$utility" >/dev/null
@@ -52,6 +64,10 @@ if grep -q ':3121 ' <<<"$listeners"; then echo "Port 3121 in use, check hw_serve
 mkdir -p build
 dir=$(mktemp -d "$root/build/jtag-XXXXXXXX")
 echo "JTAG log directory $dir"
+if [[ $action == ddr-flash ]]; then
+    echo "Two backup reads, Flash erase/program/verify and independent readback can take several minutes."
+    echo "Follow progress in $dir/jtag.out. Keep power and USB connected."
+fi
 cd "$dir"
 getfacl -p "$node" >usb.acl
 same_cable() {
@@ -91,7 +107,11 @@ setsid hw_server -s tcp:127.0.0.1:3121 -p0 -e "set jtag-port-filter $serial" >se
 pid=$!
 sleep 2
 kill -0 "$pid" || { tail -20 server.log; exit 1; }
-vivado -mode batch -nojournal -log jtag.log -source "$root/field/tcl/jtag.tcl" \
-    -tclargs "$action" "${serial}A" "$bit" >jtag.out 2>&1 || { tail -25 jtag.out; exit 1; }
+vivado -mode batch -nojournal -log jtag.log -source "$script" \
+    -tclargs "$action" "${serial}A" "$bit" "${extra[@]}" >jtag.out 2>&1 || { tail -25 jtag.out; exit 1; }
+if [[ $action == ddr-* ]]; then
+    grep -E '^DDR0_|^Mfg ID' jtag.out
+    grep -q '^DDR0_DEPLOY_PASS ' jtag.out
+fi
 grep -E '^VU13P |^SRAM_STAGE1_PASS |Opening hw_target' jtag.out
 if [[ $action == sram ]]; then grep -q '^SRAM_STAGE1_PASS ' jtag.out; fi

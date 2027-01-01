@@ -1,0 +1,17 @@
+{
+  "archives": {
+    "ddr0-reference.zip": "e5953d06b0824005f4f41e03ebafb10b869f50b4a21a9e2d1a9f26de69b8e71b",
+    "ddr0-stage2.zip": "c7f76f22f3dc4ff57944b343b511ee05a2885ac1652ba26e908450f987d68a54",
+    "ddr0-static.zip": "575d42d7d7c052ddcab316d4c6d3ab45f27703382cf7e602fcfd23edee976fe3",
+    "stage1.zip": "adbbc9c272a5c0ab2703022cf6caf1fe5b687ec6b250dbade0203bf4abb14216"
+  },
+  "base": "f03422c1ca46d8c3db071e2ebbe8067108a16de5d6d1b7b66f78b19ad2e24270",
+  "bit": "497adbe97604afe033cfc79f26aea94f3c197ea2a470c39cdd80f365e8d6c81e",
+  "modules": {
+    "difference": "12ccacdf7d6b7b7192298934cac102d9c0b198a06f7db78732bd65c76b540703",
+    "fir": "c3b496d99a4cbb4064e0f3d8f10a58af1f8f13111109cb2d72c7934b88ba468b",
+    "magnitude": "5d861619b536dd27a037cffdd4ee2344d9e75cc973b1dd11d64c137f8da817a9",
+    "threshold": "0e0c718da623d5ff843c88a57ff3a14dee51fd1520290cfdbbacfdf4a897b917"
+  },
+  "tag": "56D4F108"
+}

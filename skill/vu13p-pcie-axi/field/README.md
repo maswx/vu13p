@@ -1,6 +1,8 @@
 # VU13P Stage 2 开发指南
 
-本指南适用于 `xcvu13p-fhgb2104-2L-e` 和 Tandem PCIe with Field Updates。上电时 Stage 1 建立 PCIe 链路并提供 MCAP。首次加载与它配套的 Stage 2 后才能使用 XDMA 和用户逻辑。正常开发只需修改用户分区。
+本指南适用于 `xcvu13p-fhgb2104-2L-e` 和旧版 Tandem PCIe with Field Updates。安装目录下的命令加上 `--stream` 可选用该流程。进入旧版独立工作区后直接用 `python3 lab.py`。DDR0 平台 `56D4F108` 请使用安装目录中的 `python3 lab.py guide quickstart`。
+
+上电时 Stage 1 建立 PCIe 链路并提供 MCAP。首次加载与它配套的 Stage 2 后才能使用 XDMA 和用户逻辑。正常开发只需修改用户分区。
 
 | 目标 | 按顺序查阅 `python3 lab.py guide 主题` |
 |---|---|
@@ -25,13 +27,13 @@
 
 ### 新建一个默认工作区
 
-在仓库根目录运行。若已安装到 Codex，可在开发目录中将前两行分别改为 `SKILL="${CODEX_HOME:-$HOME/.codex}/skills/vu13p-pcie-axi"` 和 `LAB="$PWD/vu13p-lab"`。`LAB` 须指向技能目录外尚不存在的路径。已有工作区直接进入该目录。
+在仓库根目录运行。若已安装到 Codex，可在开发目录中将前两行分别改为 `SKILL="${CODEX_HOME:-$HOME/.codex}/skills/vu13p-pcie-axi"` 和 `LAB="$PWD/vu13p-stream"`。`LAB` 须指向技能目录外尚不存在的路径。已有工作区直接进入该目录。
 
 ```bash
 SKILL="$PWD/skill/vu13p-pcie-axi"
-LAB="$(dirname "$PWD")/vu13p-lab"
-python3 "$SKILL/lab.py" verify &&
-python3 "$SKILL/lab.py" init "$LAB" &&
+LAB="$(dirname "$PWD")/vu13p-stream"
+python3 "$SKILL/lab.py" --stream verify &&
+python3 "$SKILL/lab.py" --stream init "$LAB" &&
 cd "$LAB" &&
 python3 lab.py verify --name xor_demo --rtl myip/rtl
 ```
@@ -53,8 +55,8 @@ python3 lab.py verify --name xor_demo --rtl myip/rtl
 
 以下方案替代默认初始化。先设置上面的 `SKILL` 和 `LAB`，不要先建默认工作区。`KIT` 指向含 `base.sha256` 的目录，`BASE` 来自该次部署保存的可信清单摘要。自有开发包需与本技能的器件、Vivado 版本和接口一致。
 
-- 已有部署包。执行 `python3 "$SKILL/lab.py" init "$LAB" --kit "$KIT" --base-sha256 "$BASE"`，然后进入 `"$LAB"`。仅导入基线文件，随后自行编译用户模块。
-- 仅有源码。执行 `python3 "$SKILL/lab.py" init "$LAB" --no-base`，进入工作区即可仿真。拿到开发包后运行 `python3 lab.py import-base --kit "$KIT" --base-sha256 "$BASE"`。目标 `build/field` 须尚不存在。
+- 已有部署包。执行 `python3 "$SKILL/lab.py" --stream init "$LAB" --kit "$KIT" --base-sha256 "$BASE"`，然后进入 `"$LAB"`。仅导入基线文件，随后自行编译用户模块。
+- 仅有源码。执行 `python3 "$SKILL/lab.py" --stream init "$LAB" --no-base`，进入工作区即可仿真。拿到开发包后运行 `python3 lab.py import-base --kit "$KIT" --base-sha256 "$BASE"`。目标 `build/field` 须尚不存在。
 - 只有一份来源不明的 bit 文件。先离线开发，按 `guide projects` 确认平台来源。生成配套 Stage 2 需要原有锁定检查点和参考实现。
 
 ## stage2-rtl  编写 user_top

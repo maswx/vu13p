@@ -1,11 +1,12 @@
 ---
 name: vu13p-pcie-axi
-description: 在 XCVU13P-FHGB2104 上复用 Tandem PCIe with Field Updates 基线开发 Stage 2。适用于 RTL 和测试台修改、512 位 XDMA 流与 AXI-Lite 仿真、Vivado 实现与 PR 校验、MCAP 首次加载以及 Linux MSI 和 DMA 调试。
+description: 在 XCVU13P-FHGB2104 上使用固定的 XDMA AXI-MM、DDR0 和双入口 SmartConnect 开发 Stage 2 信号与图像加速器。支持 ADI AXI DMAC、AXI-Stream 算法、AXI-Lite 配置、帧中断、仿真、Vivado DFX、SPI Flash 部署和 Linux 上板验收。兼容旧版 Tandem 流工作区。
 ---
 
-# VU13P PCIe Stage 2
+# VU13P DDR0 帧加速
+第一次写算法先看[快速设计自己的 Stage 2](ddr/quickstart.md)，从 FIR 改成灰度反相，附可直接应用的补丁。
 
-先确定工作目录。已有 `lab.py`、`field/` 和 `myip/` 时，直接在该工作区继续。新项目在用户选定的开发目录下创建，用 `SKILL` 指向本文件所在的目录。以下采用 Codex 安装路径，仓库用户可改为仓库根目录下的 `skill/vu13p-pcie-axi` 绝对路径。
+先检查工作区。存在 `lab.py`、`ddr/`、`myip/` 时直接继续。新工程从 FIR 开始。Linux 和 Python 3.6+ 即可校验、初始化和读取指南。
 
 ```bash
 SKILL="${CODEX_HOME:-$HOME/.codex}/skills/vu13p-pcie-axi"
@@ -15,25 +16,19 @@ python3 "$SKILL/lab.py" init "$LAB" &&
 cd "$LAB"
 ```
 
-初始化和校验只需 Linux、Python 3.6+ 标准库。目标目录须在技能目录外且尚不存在。默认解包锁定基线、LOOP 和 XOR1 镜像，用户源码从 XOR1 起步。只有源码时跳过校验，直接用 `python3 "$SKILL/lab.py" init "$LAB" --no-base`。使用其他已部署基线先看 `python3 "$SKILL/lab.py" guide stage2`。
+仅部署启动包时读 [boot 一节](ddr/README.md)，核对平台标记 `56D4F108` 和受信摘要。仅有源码时用 `init "$LAB" --no-base`。默认 Stage 1 是从 SPIx4 Flash 启动的完整 DFX 镜像，内含固定平台和首个 FIR 用户分区。后续替换 Stage 2 只发送通过 PR 校验的 `stage2.bit`。接口从平台视角为 AXI-Lite master、128 位 AXI4 slave 和 IRQ0。用户分区提供 AXI-Lite slave 和访问 DDR0 的 AXI4 master。
 
-## 根据任务选入口
-
-在工作区运行 `python3 lab.py guide` 列出主题，`python3 lab.py guide 主题` 只读所需一节。也可直接查阅[开发指南](field/README.md)。
-
-| 任务 | 主题和操作 |
+| 任务 | 入口 |
 |---|---|
-| 写应用或改寄存器 | `stage2-rtl`。改 `myip/rtl/user_top.sv` 和 `myip/tb.sv`，同步主机参考模型。参考 [ADD1 补丁](field/examples/add1.patch) |
-| 仿真 | `stage2-sim`。运行 `python3 lab.py sim`，自动选择 XSim 或 VCS |
-| 编译并检查镜像 | `stage2-build`。用 Vivado 2025.2 执行 `python3 lab.py build app_v1`，每次换新名字。核对时序、布线、DRC、PR 和源码摘要 |
-| 在板卡上加载应用 | `drivers` → `stage2-load`。先核对[发布基线](field/validation.md)和现场部署记录 |
-| 验收已运行的应用 | `stage2-test`。按实际 BDF 定位节点，先核对应用 ID。中断模式用 `interrupt_mode=1 poll_mode=0`，分别测用户 IRQ0 和 DMA |
-| 诊断异常 | `stage2-debug`。保留首条错误、运行状态和对应构建日志 |
-| 维护平台 | 改 PCIe 硬核或分区接口看 `platform`。仅在确需停卡时看 `stage1`，离线核对启动镜像看 `stage1-flash` |
+| 看架构、地址和寄存器 | 在工作区运行 `python3 lab.py guide`，按主题读取[指南](ddr/README.md)。分区边界见 [ports.svh](ddr/rtl/ports.svh) |
+| 写算法 | 改 `myip/rtl/kernel.sv`、`myip/tb.sv` 和 `ddr/host.py` 参考模型。保留两路 ADI DMAC、帧握手和中断，修改算法时分配新 ID |
+| 仿真、实现 | `python3 lab.py sim --all`，再用 Vivado 2025.2 运行 `python3 lab.py build app_v1`。检查布线、时序、DRC、PR 和源码摘要。开发命令离线执行 |
+| 首次部署 | 先查[发布记录](ddr/validation.md)和 `guide stage1`。确认独占、BDF、线缆、Flash 器件和启动布局。获准部署后 `bash ddr/deploy.sh "$SERIAL" "$BDF" "$BASE"` 默认备份、写入、校验 Flash 并启动。仅临时加载时显式附加 `sram` |
+| 运行 | 看 `guide drivers` 和 `guide run`，按 BDF 匹配驱动，`sudo python3 -B lab.py run --bdf "$BDF" --frames 4` 验收 FIR |
+| 更换 Stage 2 | 看 `guide load`。确认空闲、平台标记和部署摘要。使用 `lab.py load` 隔离后通过 MCAP 更新。结果不明时停止写入，保留日志并检查隔离状态 |
 
-## 关键边界
+## 兼容旧工程
 
-- 复用静态区时保留 [ports.svh](field/rtl/ports.svh)、顶层 `user_top`、250 MHz 时钟、双向 512 位流、32 位 AXI-Lite 和 IRQ0。只做开发、仿真或实现时保持硬件原状。
-- 上板先运行 `lspci -Dnn -d 10ee:903f`，按实物、插槽及直通映射选定 `BDF`。用 `sudo python3 -B lab.py status --bdf "$BDF"` 只读检查。PCI ID 和版本标记还需与部署清单、当次启动记录相互印证。
-- 仅在已确认独占、匹配的 Stage 1 处于等待状态且本次启动尚未尝试发送时，发送一次对应的 `vu13p_tandem2.bit`。Design Switch=1 时保留运行中的应用。版本未知、配置中断或结果不明时只读诊断，勿重发。重配 Stage 1、写 Flash 和重启主机都需要对应的明确授权。
-- 汇报实际完成的步骤和未验证项。操作过板卡时注明 BDF、应用、驱动参数、Design Switch、事件或 DMA 计数及最终状态。
+旧工作区只有 `field/` 和 `myip/` 时使用该工作区原来的 `lab.py`。裸卡身份不明先只读检查 `lspci -Dnn -d 10ee:903f` 和 `sudo python3 -B lab.py status --bdf "$BDF"`。对明确使用 `5673EE6A`、LOOP、XOR1 或旧 TV3 的任务，在安装目录用 `python3 "$SKILL/lab.py" --stream init "$LAB"`，按[旧版指南](field/README.md)和[旧验收记录](field/validation.md)操作。两套静态区、接口和 bit 禁止混用。
+
+汇报本次使用的 tag、BDF、应用 ID、帧数、中断和回读结果。区分仿真、实现、PR、Flash 回读、实际启动和上位机验收。只有明确授权维护时才能停卡、写 Flash 或重启主机。

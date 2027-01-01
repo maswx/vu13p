@@ -94,6 +94,17 @@ class GuardTests(Fixture):
         with self.assertRaises(ValueError):
             status.inspect(self.pci, 'waiting', TAG)
 
+    def test_ddr_uses_platform_tag_not_tandem_switch(self):
+        for switch in (0, 0x1000):
+            self.config(ctrl=switch, sts=4)
+            self.assertEqual(status.inspect(self.pci, 'ddr', TAG), TAG)
+        self.config(ctrl=0x1000, sts=4, tag=0x5673ee6a)
+        with self.assertRaises(ValueError):
+            status.inspect(self.pci, 'ddr', 0x5673ee6a)
+        self.config(sts=0x100)
+        with self.assertRaises(ValueError):
+            status.inspect(self.pci, 'ddr', TAG)
+
     def test_config_guard(self):
         for changes in (dict(ctrl=0x101), dict(ctrl=0x1000), dict(sts=1), dict(sts=0x100),
                         dict(sts=0x1000), dict(sts=0x1000000), dict(tag=0), dict(tag=TAG+1),
@@ -254,7 +265,7 @@ class KitTests(Fixture):
 
     def test_offline_init_and_edited_user_rtl(self):
         dest = self.path/'new project'
-        cmd = [sys.executable, '-B', str(ROOT/'lab.py'), 'init', str(dest), '--no-base']
+        cmd = [sys.executable, '-B', str(ROOT/'lab.py'), '--stream', 'init', str(dest), '--no-base']
         subprocess.check_output(cmd, cwd=str(self.path))
         rtl = dest/'myip/rtl/user_top.sv'
         self.assertEqual(rtl.read_bytes(), (ROOT/'field/examples/user_top.sv').read_bytes())
@@ -271,6 +282,9 @@ class KitTests(Fixture):
     def test_stage_guide_standalone(self):
         topics = flow.guide(None).splitlines()
         keys = {item.split()[0] for item in topics}
+        installed = re.findall(r'python3 "\$SKILL/lab.py" ([^\s]+)', flow.guide('stage2'))
+        self.assertTrue(installed)
+        self.assertEqual(set(installed), {'--stream'})
         self.assertTrue({'stage2', 'stage2-rtl', 'stage2-sim', 'stage2-build',
                          'stage2-load', 'stage2-test', 'stage2-debug', 'stage1'} <= keys)
         for key in keys:
@@ -314,7 +328,7 @@ class DistributionTest(unittest.TestCase):
     def test_add1_patch_in_a_fresh_project(self):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / 'trial'
-            subprocess.check_output([sys.executable, '-B', str(ROOT/'lab.py'), 'init', str(dest), '--no-base'])
+            subprocess.check_output([sys.executable, '-B', str(ROOT/'lab.py'), '--stream', 'init', str(dest), '--no-base'])
             cmd = ['patch', '--batch', '--forward', '--fuzz=0', '-p1', '-i', 'field/examples/add1.patch']
             subprocess.check_output(cmd+['--dry-run'], cwd=str(dest))
             subprocess.check_output(cmd, cwd=str(dest))
@@ -334,7 +348,7 @@ for tail in range(1, 65):
     def test_distributed_kit_matches_workspace_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / 'new lab'
-            subprocess.check_output([sys.executable, '-B', str(ROOT/'lab.py'), 'init', str(dest)], cwd=tmp)
+            subprocess.check_output([sys.executable, '-B', str(ROOT/'lab.py'), '--stream', 'init', str(dest)], cwd=tmp)
             base = dest/'build/field'
             self.assertEqual(kit.sha(base/'base.sha256'), kit.RELEASE_BASE)
             app = flow.source_hashes(dest/'myip/rtl')
